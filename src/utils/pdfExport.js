@@ -223,7 +223,6 @@ export async function createSetlistPdfFile(setlist, librarySongs = []) {
       setFont('helvetica', 'italic', 10.5, muted)
       doc.text('No lyrics saved for this song.', margin + 78, y + 25)
       y += 58
-      return
     }
 
     lyricSections.forEach(section => {
