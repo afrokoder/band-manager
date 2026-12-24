@@ -19,7 +19,8 @@ Open http://localhost:5173. Use your existing Firebase users and data.
 
 Copy `.env.example` to `.env` and fill in the web app configuration from
 Firebase Project settings, plus the public Web Push certificate (VAPID key).
-For AGM, use project `band-manager-agm-dde8a`. Enable the existing Email/Password
+Use a separate development project for local work. Production is `band-manager-agm`.
+Enable the existing Email/Password
 and Google sign-in providers and configure Firestore. Keep credentials outside
 source control; do not overwrite the current project's values.
 
@@ -41,19 +42,22 @@ files when copying the source from an archive. Git LFS tracks MP3, WAV and
 M4A files in that folder; commit the manifest and .gitattributes with changes
 to loops.
 
-## Deploy the existing free notification setup
+## Deploy to production (authorized administrator only)
+
+Use the `dev@amazinggracemn.org` Firebase account and the `band-manager-agm` project.
+Configure the production web app and VAPID key in the production build environment.
+Follow [notification-worker/README.md](notification-worker/README.md) to configure the production Worker and its own D1 database and secret; the checked-in configuration is a template, not a deployed Worker.
+Review and merge Firestore rules with existing production protections before deploying.
+Do not deploy Cloud Functions or Storage, and do not use an unscoped `firebase deploy`.
 
 ```bash
-cd notification-worker
-npx --yes wrangler@4 deploy
-cd ..
+npx -y firebase-tools@latest login
 npm run build
-firebase deploy --only hosting --project band-manager-agm-dde8a
+npx -y firebase-tools@latest deploy --only hosting,firestore:rules --project band-manager-agm
 ```
 
-The Worker uses the preconfigured D1 database and existing
-`FIREBASE_SERVICE_ACCOUNT` secret. Do not recreate the database, reset its
-cursors, or deploy the Firebase Functions alternative on the Spark plan.
+Do not recreate the production D1 database on updates, reset its cursors, or run
+both notification senders at once. Do not use development credentials or database IDs for production.
 An existing D1 database may contain an unused legacy rate-limit table; no
 database migration or deletion is needed for this cleanup.
 

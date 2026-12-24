@@ -9,8 +9,8 @@ paid account. Leave both providers on their free plans.
 
 ## 1. Create the least-privilege Google service account
 
-In Google Cloud console, select **band-manager-agm-dde8a**. Under IAM & Admin >
-Service Accounts, create a dedicated account named agm-push-worker. Grant only:
+In Google Cloud console, select **band-manager-agm**. Under IAM & Admin >
+Service Accounts, create a dedicated account named agm-push-prod. Grant only:
 - Cloud Datastore Viewer (roles/datastore.viewer): reads Firestore documents.
 - Firebase Cloud Messaging API Admin (roles/firebasecloudmessaging.admin):
   sends FCM messages.
@@ -34,37 +34,41 @@ and stay on Workers Free. From the project root:
 nvm use 22
 cd notification-worker
 npx --yes wrangler@4 login
-npx --yes wrangler@4 d1 create agm-push-state
+npx --yes wrangler@4 d1 create agm-push-state-prod
 ```
-The supplied wrangler.toml is already configured for the existing AGM database
-and Firebase project. Do not create another database if one already exists.
-For a new installation, use the new database ID and apply the migration. For
-the existing installation, the original migration is already applied; do not
-reset the database or its delivery cursors. The legacy rate-limit table, if
-present, is unused and can remain in place. Then deploy:
+The checked-in wrangler.toml is a production template with a placeholder D1 ID and a disabled cron. Copy it to an ignored deployment-specific file:
+
 ```bash
-npx --yes wrangler@4 d1 migrations apply agm-push-state --remote
-npx --yes wrangler@4 deploy
-npx --yes wrangler@4 secret put FIREBASE_SERVICE_ACCOUNT < ~/Downloads/agm-push-key.json
+cp wrangler.toml wrangler.prod.toml
 ```
-The worker URL from wrangler deploy looks like
-https://agm-notification-worker.YOUR-SUBDOMAIN.workers.dev.
+
+Confirm the production Cloudflare account, set the real production D1 ID in wrangler.prod.toml, and preserve the existing production resource names and bindings if already provisioned. Keep FIREBASE_PROJECT_ID set to band-manager-agm. For local development, use a separate ignored wrangler.local.toml with your development project, D1 ID, Worker name, and separate secret. Never copy development settings to production.
+
+For a new database, apply the migration. For an existing database, apply only approved pending migrations; do not reset cursors. On a new Worker, deploy with the cron disabled first, then set the production service account secret:
+```bash
+npx --yes wrangler@4 d1 migrations apply agm-push-state-prod --remote --config wrangler.prod.toml
+npx --yes wrangler@4 deploy --config wrangler.prod.toml
+npx --yes wrangler@4 secret put FIREBASE_SERVICE_ACCOUNT --config wrangler.prod.toml < /secure/path/agm-push-prod-key.json
+npx --yes wrangler@4 secret list --config wrangler.prod.toml
+```
+Once the database and secret are configured, coordinate disabling any competing notification sender, set `crons = ["*/2 * * * *"]` under `[triggers]` in wrangler.prod.toml, and redeploy with the same config. Existing production Workers should be updated with the production config without unintentionally pausing their existing cron.
+The worker URL is printed by Wrangler.
 The /health endpoint indicates the HTTP worker is responding, not that Google
 credentials, database bindings or push delivery are working. Use Cloudflare
-Workers > Logs/Invocations or `npx --yes wrangler@4 tail` to inspect errors.
+Workers > Logs/Invocations or `npx --yes wrangler@4 tail --config wrangler.prod.toml` to inspect errors.
 The first cron invocation initializes the cursors without sending old events.
 Wait for that run before creating new events.
 
 ## 3. Deploy the frontend
 
-Keep the existing Firebase web configuration and VAPID key in the root .env.
+Use the existing production Firebase web configuration and public VAPID key in the production build environment, not the developer's .env.
 The scheduled worker does not need a public URL configured in the frontend.
 For the already deployed worker, its service account secret remains in Cloudflare.
 
 ```bash
 cd ..
 npm run build
-firebase deploy --only firestore:rules,hosting --project band-manager-agm-dde8a
+npx -y firebase-tools@latest deploy --only firestore:rules,hosting --project band-manager-agm
 ```
 
 Do not deploy Functions on Spark or run both automatic senders simultaneously.

@@ -41,8 +41,7 @@ or Enable control. Device token inspection and manual test sending are not
 part of the production UI.
 
 AGM uses the free scheduled sender in
-[notification-worker/README.md](notification-worker/README.md). The existing
-Cloudflare D1 database and service account must remain configured. Push delivery
+[notification-worker/README.md](notification-worker/README.md). Production must use project `band-manager-agm` and a separate production Cloudflare D1 database and service account. The checked-in Worker configuration is a template. Push delivery
 does not depend on the frontend being open or a public Worker URL in .env.
 Do not deploy both automatic notification backends simultaneously.
 

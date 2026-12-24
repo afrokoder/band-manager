@@ -4,3 +4,5 @@
 *.key.json
 service-account*.json
 node_modules/
+wrangler.local.toml
+wrangler.prod.toml
