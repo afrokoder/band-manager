@@ -1,0 +1,6 @@
+.wrangler/
+.dev.vars
+.dev.vars.*
+*.key.json
+service-account*.json
+node_modules/

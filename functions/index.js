@@ -1,4 +1,5 @@
 const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore')
+const { pushMessage, staleToken } = require('./push')
 const { onSchedule } = require('firebase-functions/v2/scheduler')
 const admin = require('firebase-admin')
 const { DateTime } = require('luxon')
@@ -30,28 +31,32 @@ async function users() {
 }
 
 async function pushTo(userRows, title, body, data = {}) {
-  const recipients = userRows.flatMap(user => (user.pushTokens || []).map(row => ({ ...row, userId: user.id })))
-  if (!recipients.length) return
-  const payloadData = Object.fromEntries(Object.entries({ title, body, ...data }).map(([k, v]) => [k, String(v)]))
-
-  await Promise.allSettled(recipients.map(async recipient => {
+  const recipients = [...new Map(userRows.flatMap(user => (user.pushTokens || []).map(row => [row.token, { ...row, userId: user.id }]))).values()]
+  if (!recipients.length) {
+    console.info('Push skipped: no registered device tokens', { title, users: userRows.length })
+    return
+  }
+  const results = await Promise.allSettled(recipients.map(async recipient => {
     try {
-      await messaging.send({
-        token: recipient.token,
-        // Data-only Web Push lets our service worker display exactly one system
-        // notification and control where a tap opens in the installed PWA.
-        data: payloadData,
-        webpush: { headers: { Urgency: 'high', TTL: '86400' } },
-      })
+      await messaging.send(pushMessage(recipient.token, title, body, data))
     } catch (error) {
-      const code = error?.code || ''
-      if (recipient.ref && (code.includes('registration-token-not-registered') || code.includes('invalid-registration-token'))) {
-        await recipient.ref.delete().catch(() => {})
+      const code = error?.code || 'unknown'
+      if (staleToken(error)) {
+        if (recipient.ref) await recipient.ref.delete().catch(() => {})
+        const userRef = db.collection('users').doc(recipient.userId)
+        await db.runTransaction(async tx => {
+          const snap = await tx.get(userRef)
+          if (snap.data()?.fcmToken === recipient.token) tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() })
+        }).catch(() => {})
       }
+      console.warn('Device push failed', { code })
       throw error
     }
   }))
+  const accepted = results.filter(result => result.status === 'fulfilled').length
+  console.info('Push delivery summary', { title, accepted, failed: results.length - accepted })
 }
+
 
 function requiredSections(service, uid) {
   const s = service.sections || {}

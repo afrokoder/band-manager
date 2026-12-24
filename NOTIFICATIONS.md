@@ -3,7 +3,7 @@
 Band Manager has two notification surfaces:
 
 1. The in-app bell stores/read-tracks schedule, set list, reminder, and relevant Comms notifications.
-2. Firebase Cloud Messaging + Cloud Functions sends device push notifications for important events.
+2. Firebase Cloud Messaging + the scheduled Cloudflare Worker sends device push notifications for important events.
 
 ## Phone / lock-screen push
 
@@ -32,3 +32,22 @@ Install/add Band Manager to the Home Screen, open the bell, and tap **Enable**. 
 - Wednesday-Friday assigned-service missing set-list reminder.
 
 Adding a song to the Library does not send a notification.
+
+## Production deployment
+
+The bell reports registration only after FCM issues a token and the app saves
+the device in Firestore. Incomplete registration shows a reason and a Retry
+or Enable control. Device token inspection and manual test sending are not
+part of the production UI.
+
+AGM uses the free scheduled sender in
+[notification-worker/README.md](notification-worker/README.md). The existing
+Cloudflare D1 database and service account must remain configured. Push delivery
+does not depend on the frontend being open or a public Worker URL in .env.
+Do not deploy both automatic notification backends simultaneously.
+
+After publishing the frontend, refresh the installed app. Confirm registration
+and verify actual team updates with another account. The Worker polls every
+two minutes, with additional queue and platform time possible. If push delivery
+fails, check the Worker invocation logs, Firebase project configuration, and
+the phone's notification permissions, Focus modes and network connection.

@@ -11,7 +11,7 @@ import ProfileSheet from './components/Auth/ProfileSheet'
 import NotifBanner from './components/ui/NotifBanner'
 import NotificationBell from './components/ui/NotificationBell'
 import { useAppDialog } from './components/ui/AppDialog'
-import { syncNotifRegistration } from './utils/notifications'
+import { syncNotifRegistration, onForegroundMessage } from './utils/notifications'
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from './firebase'
 
@@ -34,13 +34,28 @@ export default function App() {
   const [showProfile, setShowProfile] = useState(false)
   const [banner, setBanner]         = useState(null)
   const initialRouteHandled = useRef(false)
+  const dialog = useAppDialog()
 
   // Refresh an existing push registration after login, but never pop the OS
   // permission prompt automatically. iPhone requires that prompt to come from
   // a user gesture, so the notification bell owns the opt-in button.
   useEffect(() => {
-    if (user && profile) syncNotifRegistration(user.uid).catch(() => {})
-  }, [user, profile])
+    if (!user?.uid || !profile) return
+    const refresh = () => { if (document.visibilityState === 'visible') syncNotifRegistration(user.uid).catch(() => {}) }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [user?.uid, !!profile])
+
+  useEffect(() => {
+    if (!user?.uid) return
+    let disposed = false
+    let unsubscribe
+    onForegroundMessage(message => { if (!disposed) setBanner(message) })
+      .then(stop => { if (disposed) stop(); else unsubscribe = stop })
+      .catch(() => {})
+    return () => { disposed = true; unsubscribe?.() }
+  }, [user?.uid])
 
   // Notification taps can launch the installed PWA from a closed state. Honor
   // the URL route written by the service worker / Cloud Function.
@@ -79,7 +94,6 @@ export default function App() {
 
   const profileGroups = profile?.groups || (profile?.group ? [profile.group] : [])
   const canAddSchedule = isAdmin || profileGroups.includes('admin') || profile?.group === 'admin'
-  const dialog = useAppDialog()
   const noAdd = tab === 'comms' || tab === 'more' || (tab === 'schedule' && !canAddSchedule)
 
   const handleNotificationNavigate = async (item) => {
