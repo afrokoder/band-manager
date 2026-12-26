@@ -1,5 +1,7 @@
 {
-  "name": "Amazing Voices · Band Manager",
+  "id": "/",
+  "scope": "/",
+  "name": "Amazing Voices \u00b7 Band Manager",
   "short_name": "AmazingVoices",
   "description": "Music team coordination for Amazing Grace Church",
   "start_url": "/",
@@ -8,7 +10,15 @@
   "theme_color": "#0071e3",
   "orientation": "portrait",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }

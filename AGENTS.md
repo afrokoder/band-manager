@@ -42,7 +42,8 @@ The Vite development server normally runs at `http://localhost:5173`. The produc
 - `src/components/`: feature and shared UI components.
 - `src/contexts/`, `src/hooks/`, and `src/utils/`: application state, data hooks, and utilities.
 - `src/firebase.js`: Firebase initialization.
-- `functions/`: Cloud Functions source and dependencies.
+- `functions/`: optional Cloud Functions source and dependencies; do not deploy alongside the Worker.
+- `notification-worker/`: free scheduled FCM sender; configure the production D1 database and service-account secret separately. See its README.
 - `public/loops/`: rehearsal audio and its manifest.
 - `firestore.rules` and `firestore.indexes.json`: Firestore security rules and indexes.
 - `storage.rules`: Storage security rules.
@@ -68,7 +69,7 @@ For now, deploy only Firebase Hosting and Firestore. Do not deploy Cloud Functio
 
 ```bash
 npm run build
-npx -y firebase-tools@latest deploy --only hosting,firestore --project band-manager-agm
+npx -y firebase-tools@latest deploy --only hosting,firestore:rules --project band-manager-agm
 ```
 
 ## Security and Generated Files

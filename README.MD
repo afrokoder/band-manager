@@ -270,7 +270,7 @@ The application supports in-app and push notifications for events such as:
 - Set-list reminders
 - Comms posts
 
-Firebase Cloud Functions are used for server-side notification processing.
+Automatic phone push uses the scheduled Cloudflare Worker and Firebase Cloud Messaging. See [NOTIFICATIONS.md](NOTIFICATIONS.md) and [Worker setup](notification-worker/README.md). The Cloud Functions implementation is an alternative; do not deploy both senders.
 
 ---
 
@@ -548,7 +548,7 @@ Build the frontend, then deploy the included resources:
 
 ```bash
 npm run build
-npx -y firebase-tools@latest deploy --only hosting,firestore
+npx -y firebase-tools@latest deploy --only hosting,firestore:rules --project band-manager-agm
 ```
 
 Use the `dev@amazinggracemn.org` Firebase account and the `band-manager-agm` project.

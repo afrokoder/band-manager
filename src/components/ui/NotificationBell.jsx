@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNotifications } from '../../hooks/useNotifications'
 import { useAuth } from '../../contexts/AuthContext'
-import { notificationCapability, requestNotifPermission } from '../../utils/notifications'
+import { notificationCapability, requestNotifPermission, syncNotifRegistration } from '../../utils/notifications'
 
 const iconFor = type => type === 'rehearsal' ? '🎵' : type === 'service' ? '🎙️' : type === 'setlist' ? '♫' : type === 'comms' ? '💬' : '⏰'
 
@@ -12,6 +12,7 @@ export default function NotificationBell({ onNavigate }) {
   const [open, setOpen] = useState(false)
   const [pushState, setPushState] = useState(() => notificationCapability())
   const [enabling, setEnabling] = useState(false)
+  const [registration, setRegistration] = useState(null)
   const [markingAll, setMarkingAll] = useState(false)
   const [readError, setReadError] = useState('')
   const panelRef = useRef(null)
@@ -56,15 +57,28 @@ export default function NotificationBell({ onNavigate }) {
     }
   }
 
+  useEffect(() => {
+    if (!open || !user?.uid) return
+    let disposed = false
+    const check = () => {
+      setPushState(notificationCapability())
+      setRegistration(null)
+      syncNotifRegistration(user.uid).then(result => { if (!disposed) setRegistration(result) })
+    }
+    check()
+    const onVisible = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { disposed = true; document.removeEventListener('visibilitychange', onVisible) }
+  }, [open, user?.uid])
+
   const enablePush = async () => {
     if (!user) return
     setEnabling(true)
     try {
-      await requestNotifPermission(user.uid)
+      const result = await requestNotifPermission(user.uid)
       setPushState(notificationCapability())
-    } finally {
-      setEnabling(false)
-    }
+      setRegistration(result)
+    } finally { setEnabling(false) }
   }
 
   const panel = open ? (
@@ -76,30 +90,17 @@ export default function NotificationBell({ onNavigate }) {
           {unreadCount > 0 && <button type="button" disabled={markingAll} onClick={handleMarkAll}>{markingAll ? 'Marking…' : 'Mark all read'}</button>}
         </div>
 
-        {pushState.needsHomeScreen && (
-          <div className="notif-push-card">
-            <strong>Phone notifications</strong>
-            <span>Add Band Manager to your iPhone/iPad Home Screen, then open it there and enable notifications from this bell.</span>
+        <div className={`notif-push-card ${registration?.registered ? 'enabled' : pushState.permission === 'denied' ? 'blocked' : ''}`}>
+          <div>
+            <strong>{registration?.registered ? 'Phone notifications registered' : 'Phone notifications'}</strong>
+            <span>{pushState.needsHomeScreen ? 'Add Band Manager to your Home Screen and open it there.' :
+              registration?.registered ? 'This device is registered to receive team updates.' :
+              registration?.message || 'Checking device registration…'}</span>
           </div>
-        )}
-        {!pushState.needsHomeScreen && pushState.supported && pushState.permission === 'default' && (
-          <div className="notif-push-card">
-            <div><strong>Get phone notifications</strong><span>Allow important schedule, set list, rehearsal and Comms alerts on your lock screen.</span></div>
-            <button type="button" onClick={enablePush} disabled={enabling}>{enabling ? 'Enabling…' : 'Enable'}</button>
-          </div>
-        )}
-        {pushState.supported && pushState.permission === 'denied' && (
-          <div className="notif-push-card blocked">
-            <strong>Phone notifications are blocked</strong>
-            <span>Enable notifications for Band Manager in your phone/browser notification settings to receive lock-screen alerts.</span>
-          </div>
-        )}
-        {!pushState.needsHomeScreen && pushState.supported && pushState.permission === 'granted' && (
-          <div className="notif-push-card enabled">
-            <div><strong>Phone notifications are on</strong><span>This device is registered for schedule, set list, rehearsal and Comms alerts.</span></div>
-            <span className="notif-push-check">✓</span>
-          </div>
-        )}
+          {!registration?.registered && !pushState.needsHomeScreen && pushState.secure && pushState.supported && pushState.configured && pushState.permission !== 'denied' && (
+            <button type="button" onClick={enablePush} disabled={enabling}>{enabling ? 'Registering…' : pushState.permission === 'granted' ? 'Retry' : 'Enable'}</button>
+          )}
+        </div>
 
         {readError && <div className="notif-read-error">{readError}</div>}
 

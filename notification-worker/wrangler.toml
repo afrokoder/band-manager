@@ -1,0 +1,16 @@
+name = "agm-notification-worker-prod"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "band-manager-agm"
+
+[triggers]
+crons = []
+
+[[d1_databases]]
+binding = "STATE"
+database_name = "agm-push-state-prod"
+database_id = "REPLACE_WITH_PRODUCTION_D1_DATABASE_ID"
+migrations_dir = "migrations"

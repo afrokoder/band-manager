@@ -32,6 +32,10 @@ function firebaseMessagingConfig() {
       })
     },
     generateBundle() {
+      const env = loadEnv(resolved.mode, resolved.root, 'VITE_FIREBASE_')
+      if (!(process.env.VITE_FIREBASE_VAPID_KEY || env.VITE_FIREBASE_VAPID_KEY || '').trim()) {
+        this.warn('VITE_FIREBASE_VAPID_KEY is missing. Device push notifications will be unavailable in this build.')
+      }
       this.emitFile({
         type: 'asset',
         fileName: 'firebase-messaging-config.js',
