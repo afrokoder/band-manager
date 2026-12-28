@@ -2,6 +2,7 @@ import { googleAccess, googleClient, tokenHash, filter, timestamp, string, integ
 import { streams, eventPayload, localReminderDate, reminderPayload, published } from './events.js'
 
 const MAX_AGE=86400000, PAGE=12, MAX_USERS=250, MAX_DEVICES=500, TOKEN_PATH=/^users\/[^/]+\/pushTokens\/[a-f0-9]{40}$/
+const DEAD_CODES=new Set(['UNREGISTERED','SENDER_ID_MISMATCH'])
 const nowIso=ms=>new Date(ms).toISOString()
 const sql=(db,query,...args)=>db.prepare(query).bind(...args)
 const changes=result=>Number(result?.meta?.changes||0)
@@ -9,13 +10,16 @@ const enqueue=(db,jobs)=>sql(db,`INSERT OR IGNORE INTO jobs (id,path,payload,cre
  SELECT json_extract(value,'$.id'),json_extract(value,'$.path'),json_extract(value,'$.payload'),
  json_extract(value,'$.created'),json_extract(value,'$.due') FROM json_each(?)`,JSON.stringify(jobs))
 const cursorWrite=(db,key,stamp,doc='')=>sql(db,'INSERT INTO cursors(stream,stamp,doc) VALUES(?,?,?) ON CONFLICT(stream) DO UPDATE SET stamp=excluded.stamp,doc=excluded.doc',key,stamp,doc)
-async function roster(api){
+async function roster(db,api){
   const profiles=await api.query('users',{limit:MAX_USERS+1})
   const devices=await api.query('pushTokens',{allDescendants:true,limit:MAX_DEVICES+1})
   if(profiles.rows.length>MAX_USERS||devices.rows.length>MAX_DEVICES)throw new Error('Roster exceeds free-worker configured capacity')
   const map=new Map(profiles.rows.filter(r=>r.path==='users/'+r.id).map(r=>[r.id,{...r.data,id:r.id,paths:[]}]))
+  const dead=new Map((await db.prepare('SELECT path,since FROM dead_devices').all()).results.map(r=>[r.path,r.since]))
   for(const d of devices.rows){
     if(!TOKEN_PATH.test(d.path)||typeof d.data.token!=='string')continue
+    // Skip rejected registrations unless the app has saved the device again since.
+    if(dead.has(d.path)&&!(Date.parse(d.data.updatedAt)>dead.get(d.path)))continue
     map.get(d.path.split('/')[1])?.paths.push(d.path)
   }
   return [...map.values()]
@@ -38,7 +42,7 @@ function jobsFor(rows,userRows,build,key,now){
 export async function poll(env,api,now=Date.now()){
   const db=env.STATE
   let people
-  const users=()=>people||(people=roster(api))
+  const users=()=>people||(people=roster(db,api))
   const saved=await db.prepare('SELECT stream,stamp,doc FROM cursors').all()
   const map=new Map(saved.results.map(row=>[row.stream,row]))
   // First run starts at activation, not at the beginning of the existing database.
@@ -81,7 +85,9 @@ export async function drain(env,api,now=Date.now()){
   const db=env.STATE
   const rows=(await sql(db,"SELECT * FROM jobs WHERE state='ready' AND due<=? ORDER BY due,id LIMIT 10",now).all()).results
   // Recheck the live Firestore registration before every send. Raw FCM tokens never enter D1.
+  const dropped=new Set()
   for(const job of rows){
+    if(dropped.has(job.path))continue
     if(job.created<now-MAX_AGE||!TOKEN_PATH.test(job.path)){
       await sql(db,"UPDATE jobs SET state='expired',payload='' WHERE id=?",job.id).run()
       continue
@@ -93,6 +99,14 @@ export async function drain(env,api,now=Date.now()){
       else result=await api.send(device.data.token,JSON.parse(job.payload))
     } catch { result={ok:false,code:'NETWORK'} }
     const attempts=job.attempts+1
+    if(DEAD_CODES.has(result.code)){
+      dropped.add(job.path)
+      // Also drop this device's other queued work so it cannot use up send slots.
+      await db.batch([
+        sql(db,'INSERT INTO dead_devices(path,since) VALUES(?,?) ON CONFLICT(path) DO UPDATE SET since=excluded.since',job.path,now),
+        sql(db,"UPDATE jobs SET state='failed',payload='' WHERE path=? AND state='ready' AND id<>?",job.path,job.id)
+      ])
+    }
     if(result.ok||result.permanent||attempts>=5){
       await sql(db,"UPDATE jobs SET state=?,payload='',attempts=? WHERE id=?",result.ok?'sent':'failed',attempts,job.id).run()
     }else{

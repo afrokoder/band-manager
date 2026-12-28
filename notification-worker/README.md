@@ -96,8 +96,11 @@ A deterministic job key suppresses duplicate queue insertion; a process
 crash after FCM acceptance but before status update can cause a retry, and
 browser notification tags reduce visible duplicate alerts. Deleted/missing,
 mismatched or unregistered device tokens are skipped; this read-only Google
-service account does not remove Firestore records. New registrations should
-replace invalid tokens. The sender never modifies the team's Firebase data.
+service account does not remove Firestore records. Devices that FCM permanently
+rejects are remembered in the D1 `dead_devices` table and are not queued again
+unless the app re-saves that registration. They still count toward the 500 token
+document limit. Apply pending D1 migrations before deploying new Worker code.
+The sender never modifies the team's Firebase data.
 
 Each two-minute scan performs seven Firestore timestamp queries (about 5,040
 minimum document reads/day when empty). Actual usage also depends on events,
